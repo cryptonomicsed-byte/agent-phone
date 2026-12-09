@@ -91,7 +91,42 @@ Session tests, also not written yet:
 
 Step 3 and step 4 copy current behavior. They must not change which field is the root. That choice stays on R-agent-phone-03.
 
+## Packaging note (AP-2)
+
+This section is a note about how a Rust version would reach its users. It creates no crate and changes no code.
+
+### How agent-phone is installed today
+
+- `pyproject.toml` uses `setuptools` as the build backend. It is pure Python, with `dependencies = []`.
+- `agent-voice` installs it straight from a git commit. Its `requirements.txt` has `agent-phone @ git+https://github.com/cryptonomicsed-byte/agent-phone.git@39d91960ba70c0be2da9bab6c271530d896a9507`. `pip` clones that commit and builds it on the machine that runs the install.
+- A pin is a full commit hash, so it never changes under the consumer. Nothing in this plan alters `39d91960`. The pin only moves when the `agent-voice` side bumps it (AV-2).
+
+### What changes once a Rust crate exists
+
+A git install of a package with a Rust extension has to compile that extension on the install machine. That needs a Rust toolchain (`cargo`, `rustc`) and a build backend that can drive it (the usual choice for PyO3 is `maturin`). Today's install needs neither. Any host that installs `agent-voice` (laptop, VPS, container image, phone) would pick up that new requirement unless it is handled.
+
+### Options, with the trade-off for each
+
+| Option | What it means | Cost |
+| --- | --- | --- |
+| A. Build from source on install | Switch the backend to `maturin`. The existing `git+https://...@<commit>` pin keeps working. | Every install host needs Rust. Slow installs. |
+| B. Prebuilt wheels | CI builds a wheel per platform and attaches it to a GitHub release. `agent-voice` pins the wheel URL plus its hash. | A platform with no wheel falls back to option A or fails. Which platforms must be covered is not known yet. |
+| C. Keep a Python fallback | The Python `identity.py` stays importable. Python uses the Rust module when it is present and the Python code when it is not. | Two implementations to keep identical. The parity tests above are the guard. |
+
+### Not decided here
+
+- Which option to use is not decided. It needs the owner and the `agent-voice` side, because they set the pins and know where the stack is installed. This PR does not pick one.
+- Which platforms must have wheels is not known. It would have to be listed from where `agent-voice` is actually deployed. Nothing in this repo says.
+- Whichever option is chosen, the rule from "Proposed seam" holds: Python keeps the current import names, and there is no second public API. A consumer's `from agent_phone import ...` lines do not change.
+
+### Gate before any Rust packaging work
+
+1. The five parity tests above exist and pass on Python.
+2. The owner has chosen A, B or C.
+3. The `agent-voice` agent has agreed how the pin changes, as a separate PR in that repo.
+
 ## Evidence
 
 - Plan path: `docs/R-agent-phone-01.md`
 - Test names: the eleven names in the two lists above
+- Packaging note: the "Packaging note (AP-2)" section above
